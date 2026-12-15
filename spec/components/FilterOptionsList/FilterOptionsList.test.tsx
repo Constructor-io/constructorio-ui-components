@@ -1008,6 +1008,20 @@ describe('FilterOptionsList component', () => {
       expect(screen.getByText('value-leaf')).toBeInTheDocument();
     });
 
+    test('renders a deep tree', () => {
+      // 25 levels: a path that re-encoded its parent at every level would not fit in memory
+      const deep = Array.from({ length: 25 }).reduce<FilterOptionData[]>(
+        (options, _, level) => [
+          { optionValue: `level-${level}`, displayValue: `Level ${level}`, options },
+        ],
+        [],
+      );
+      render(<FilterOptionsList options={deep} onChange={vi.fn()} />);
+
+      expect(screen.getByText('Level 0')).toBeInTheDocument();
+      expect(screen.getByText('Level 24')).toBeInTheDocument();
+    });
+
     test('keeps an id that is passed in', () => {
       render(<FilterOptionsList options={nestedOptions} onChange={vi.fn()} />);
 

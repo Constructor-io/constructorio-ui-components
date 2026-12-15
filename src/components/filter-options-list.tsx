@@ -335,7 +335,8 @@ function FilterOptionsListInner({
           } = option;
           const hasChildren = !!nestedOptions?.length;
           const rowKey = getRowKey(option);
-          const rowPath = JSON.stringify([path, rowKey]);
+          // Each segment is quoted on its own, so the path stays unambiguous and grows linearly
+          const rowPath = path + JSON.stringify(rowKey);
           const stateKey = getStateKey(option, rowPath);
           const rowOverride =
             typeof filterOption === 'function' ? filterOption(option) : filterOption;

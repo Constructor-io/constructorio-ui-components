@@ -908,4 +908,114 @@ describe('FilterOptionsList component', () => {
       );
     });
   });
+
+  describe('options without ids', () => {
+    // The same tree twice on one page, with no ids passed
+    const withoutIds: FilterOptionData[] = [
+      {
+        optionValue: 'apparel',
+        displayValue: 'Apparel',
+        options: [{ optionValue: 'apparel/tops', displayValue: 'Tops' }],
+      },
+      {
+        optionValue: 'footwear',
+        displayValue: 'Footwear',
+        options: [{ optionValue: 'footwear/sneakers', displayValue: 'Sneakers' }],
+      },
+    ];
+    const renderTwice = () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      render(
+        <>
+          <FilterOptionsList options={withoutIds} onChange={first} />
+          <FilterOptionsList options={withoutIds} onChange={second} />
+        </>,
+      );
+      return { first, second };
+    };
+
+    test('renders no ids, so nothing on the page can collide', () => {
+      renderTwice();
+
+      expect(document.querySelectorAll('[id], [for], [aria-controls]')).toHaveLength(0);
+    });
+
+    test('a click in the second list changes the second list only', () => {
+      const { first, second } = renderTwice();
+
+      fireEvent.click(screen.getAllByText('Tops')[1]);
+
+      expect(first).not.toHaveBeenCalled();
+      expect(second).toHaveBeenCalledWith('apparel/tops', withoutIds[0].options?.[0]);
+    });
+
+    test('collapses only the branch that was toggled', () => {
+      renderTwice();
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Collapse Apparel' })[1]);
+
+      expect(screen.getAllByText('Tops')).toHaveLength(1);
+      expect(screen.getAllByText('Sneakers')).toHaveLength(2);
+      expect(screen.getAllByRole('button', { name: 'Expand Apparel' })).toHaveLength(1);
+    });
+
+    test('a value containing a slash does not share state with a nested row', () => {
+      const leaf = (value: string) => [{ optionValue: value, displayValue: value }];
+      render(
+        <FilterOptionsList
+          options={[
+            { optionValue: 'a/b', displayValue: 'Root a/b', options: leaf('root-leaf') },
+            {
+              optionValue: 'a',
+              displayValue: 'A',
+              options: [
+                { optionValue: 'b', displayValue: 'Nested b', options: leaf('nested-leaf') },
+              ],
+            },
+          ]}
+          onChange={vi.fn()}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Collapse Root a/b' }));
+
+      expect(screen.queryByText('root-leaf')).not.toBeInTheDocument();
+      expect(screen.getByText('nested-leaf')).toBeInTheDocument();
+    });
+
+    test('a row with an id does not share state with a sibling whose value matches it', () => {
+      const branch = (leaf: string) => [
+        {
+          optionValue: 'sub',
+          displayValue: `Sub ${leaf}`,
+          options: [{ optionValue: leaf, displayValue: leaf }],
+        },
+      ];
+      render(
+        <FilterOptionsList
+          options={[
+            { id: 'red', optionValue: 'a', displayValue: 'With id', options: branch('id-leaf') },
+            { optionValue: 'red', displayValue: 'Without id', options: branch('value-leaf') },
+          ]}
+          onChange={vi.fn()}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Collapse Sub id-leaf' }));
+
+      expect(screen.queryByText('id-leaf')).not.toBeInTheDocument();
+      expect(screen.getByText('value-leaf')).toBeInTheDocument();
+    });
+
+    test('keeps an id that is passed in', () => {
+      render(<FilterOptionsList options={nestedOptions} onChange={vi.fn()} />);
+
+      expect(document.getElementById('l0')).toHaveAttribute('type', 'checkbox');
+      expect(document.getElementById('l0-hierarchy')).toHaveAttribute(
+        'data-slot',
+        'filter-options-list',
+      );
+    });
+  });
 });

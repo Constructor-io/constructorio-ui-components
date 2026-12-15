@@ -42,11 +42,9 @@ export interface FilterOptionVisualData {
  * An option renders as a `FilterOptionVisual` (swatch row) when it carries a `visual`, and as a
  * plain `FilterOption` otherwise. Visual and plain options can be mixed freely, at any depth.
  *
- * `id`s must be unique across the entire document
- * `FilterOption` uses `id` for its `<input id>` / `<label htmlFor>` pair, and a row with nested
- * `options` also derives `<id>-hierarchy` for the `aria-controls` target of its nested list.
- * Duplicate ids break label association, so a page rendering several lists is responsible for
- * namespacing them, and the `-hierarchy` suffix is reserved.
+ * `id` is optional. A row without one needs an `optionValue` that differs from its siblings'.
+ * An `id` that is passed must be unique across the entire document, and its nested list gets
+ * `<id>-hierarchy`, so that suffix is reserved.
  */
 export interface FilterOptionData
   extends Pick<
@@ -83,8 +81,8 @@ export interface FilterOptionsListProps
   options: FilterOptionData[];
   /**
    * Callback when any option's selection changes, at any depth. Receives the option's
-   * `optionValue` and the option itself - the same object from `options`, so `===` and `id`
-   * both identify it. Two options in different branches can share an `optionValue`, so use the
+   * `optionValue` and the option itself - the same object from `options`, so `===` identifies
+   * it. Two options in different branches can share an `optionValue`, so use the
    * second argument when the value alone is ambiguous.
    */
   onChange: (value: string, option: FilterOptionData) => void;
@@ -154,7 +152,8 @@ function resolveIsExpanded({
   rowDefaultCollapsed,
   toggledIds,
   listDefaultCollapsed,
-}: Pick<FilterOptionData, 'id'> & {
+}: {
+  id: string;
   options: FilterOptionData[];
   rowDefaultCollapsed?: boolean;
   toggledIds: Record<string, boolean>;
@@ -166,9 +165,19 @@ function resolveIsExpanded({
   return hasCheckedDescendant(options);
 }
 
-/** Id of the nested list a row's toggle controls, derived from the row's own id. */
-function getHierarchyId(optionId: string): string {
-  return `${optionId}-hierarchy`;
+/** Id of the nested list a row's toggle controls. Only rows with an `id` get one. */
+function getHierarchyId(optionId?: string): string | undefined {
+  return optionId ? `${optionId}-hierarchy` : undefined;
+}
+
+/** Expansion is remembered by `id`, or by the row's place in the tree when it has none. */
+function getStateKey(option: FilterOptionData, rowPath: string): string {
+  return option.id || rowPath;
+}
+
+/** A row's key among its siblings: its `id` when it has one, else its value. */
+function getRowKey(option: FilterOptionData): string {
+  return option.id ? `id:${option.id}` : `value:${option.optionValue}`;
 }
 
 /**
@@ -193,6 +202,7 @@ export default function FilterOptionsList(props: FilterOptionsListProps) {
     <FilterOptionsListInner
       {...props}
       nested={false}
+      path=''
       toggledIds={toggledIds}
       onToggleHierarchy={onToggleHierarchy}
       filterOption={props.componentOverrides?.filterOption}
@@ -256,6 +266,8 @@ function FilterOptionHierarchyToggle({
 
 type FilterOptionsListInnerProps = FilterOptionsListProps & {
   nested: boolean;
+  /** Row keys from the root down to this list. Identifies rows that have no `id`. */
+  path: string;
   toggledIds: Record<string, boolean>;
   onToggleHierarchy: (id: string, isExpanded: boolean) => void;
   /**
@@ -281,6 +293,7 @@ function FilterOptionsListInner({
   collapsible = true,
   defaultCollapsed = false,
   nested,
+  path,
   toggledIds,
   onToggleHierarchy,
   filterOption,
@@ -321,6 +334,9 @@ function FilterOptionsListInner({
             ...optionProps
           } = option;
           const hasChildren = !!nestedOptions?.length;
+          const rowKey = getRowKey(option);
+          const rowPath = JSON.stringify([path, rowKey]);
+          const stateKey = getStateKey(option, rowPath);
           const rowOverride =
             typeof filterOption === 'function' ? filterOption(option) : filterOption;
 
@@ -328,7 +344,7 @@ function FilterOptionsListInner({
           const isExpanded =
             !isCollapsible ||
             resolveIsExpanded({
-              id: option.id,
+              id: stateKey,
               options: nestedOptions ?? [],
               rowDefaultCollapsed,
               toggledIds,
@@ -353,6 +369,7 @@ function FilterOptionsListInner({
             <FilterOptionsListInner
               nested
               id={isCollapsible ? hierarchyId : undefined}
+              path={rowPath}
               options={nestedOptions}
               onChange={onChange}
               checkboxPosition={checkboxPosition}
@@ -372,7 +389,7 @@ function FilterOptionsListInner({
                   // Only reference the nested list while it exists - collapsing unmounts it.
                   controlsId={isExpanded ? hierarchyId : undefined}
                   displayValue={option.displayValue}
-                  onToggle={() => onToggleHierarchy(option.id, !isExpanded)}
+                  onToggle={() => onToggleHierarchy(stateKey, !isExpanded)}
                 />
               )}
               {levelHasToggle && !isCollapsible && (
@@ -392,14 +409,14 @@ function FilterOptionsListInner({
           // falls back to a plain row rather than rendering an empty swatch.
           return visual?.type && visual?.value ? (
             <FilterOptionVisual
-              key={option.id}
+              key={rowKey}
               {...rowProps}
               visualType={visual.type}
               visualValue={visual.value}>
               {rowChildren}
             </FilterOptionVisual>
           ) : (
-            <FilterOption key={option.id} {...rowProps} startContent={startContent}>
+            <FilterOption key={rowKey} {...rowProps} startContent={startContent}>
               {rowChildren}
             </FilterOption>
           );

@@ -10,8 +10,11 @@ const labelClasses =
 export interface FilterOptionProps
   extends Omit<React.ComponentProps<'li'>, 'onChange' | 'children'>,
     IncludeComponentOverrides<FilterOptionOverrides> {
-  /** Unique identifier for the filter option */
-  id: string;
+  /**
+   * `id` of the input. Optional: the label wraps the input, so the two are linked without one.
+   * When passed, it must be unique in the document.
+   */
+  id?: string;
   /** Value to be used when the option is selected */
   optionValue: string;
   /** Display text for the option */
@@ -117,10 +120,10 @@ export default function FilterOption({
   return (
     <RenderPropsWrapper props={renderProps} override={componentOverrides?.reactNode}>
       <li data-slot='filter-option' className={cn(baseClasses, className)} {...props}>
-        <label htmlFor={id} className={labelClasses}>
+        <label htmlFor={id || undefined} className={labelClasses}>
           <input
             type={selectionType}
-            id={id}
+            id={id || undefined}
             name={groupName}
             value={optionValue}
             checked={isChecked}

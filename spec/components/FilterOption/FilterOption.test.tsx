@@ -377,4 +377,27 @@ describe('FilterOption component', () => {
       expect(listItem.dataset.facet).toBe('color');
     });
   });
+
+  describe('without an id', () => {
+    test('links the label to its own input', () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      render(
+        <>
+          <FilterOption optionValue='red' displayValue='Red' onChange={first} />
+          <FilterOption optionValue='red' displayValue='Red' onChange={second} />
+        </>,
+      );
+
+      screen.getAllByRole('checkbox').forEach((input) => {
+        expect(input).not.toHaveAttribute('id');
+        expect(input.closest('label')).not.toHaveAttribute('for');
+      });
+
+      fireEvent.click(screen.getAllByText('Red')[1]);
+
+      expect(first).not.toHaveBeenCalled();
+      expect(second).toHaveBeenCalledWith('red');
+    });
+  });
 });
